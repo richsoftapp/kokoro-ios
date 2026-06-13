@@ -224,7 +224,17 @@ public final class KokoroTTS {
     // Stop performance timing
     BenchmarkTimer.stopTimer(Constants.bm_TTS)
 
-    return (audio[0].asArray(Float.self), tokenArray)
+    // Materialize the audio samples. Guard against zero-size decoder output: on iOS
+    // TestFlight builds we observed SIGSEGV with `mlx::core::allocator::Buffer::raw_ptr()`
+    // dereferencing a null backing buffer because `audio[0].size == 0` reached
+    // `mlx_array_data_uint8`. Forcing eval before reading size lets us short-circuit
+    // to an empty result instead of crashing inside MLXArray.asArray.
+    let audioSlice = audio[0]
+    MLX.eval(audioSlice)
+    guard audioSlice.size > 0 else {
+      return ([], tokenArray)
+    }
+    return (audioSlice.asArray(Float.self), tokenArray)
   }
   
   /// Updates the G2P language if it differs from the current language.
